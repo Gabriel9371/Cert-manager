@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import ConfirmDialog from '../components/ConfirmDialog'
 import StatusBadge from '../components/StatusBadge'
 import { certificateService } from '../services/certificateService'
@@ -25,18 +25,29 @@ const FILTERABLE_STATUS = Object.entries(CERTIFICATE_STATUS).filter(
 )
 
 export default function CertificateList() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const [certificates, setCertificates] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
 
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('ALL')
+  const requestedStatus = searchParams.get('status')
+  const statusFilter = FILTERABLE_STATUS.some(([key]) => key === requestedStatus)
+    ? requestedStatus
+    : 'ALL'
   const [sortBy, setSortBy] = useState('due-asc')
 
   const [toDelete, setToDelete] = useState(null)
   const [deleting, setDeleting] = useState(false)
   const [actionError, setActionError] = useState(null)
+
+  function updateStatusFilter(status) {
+    const nextParams = new URLSearchParams(searchParams)
+    if (status === 'ALL') nextParams.delete('status')
+    else nextParams.set('status', status)
+    setSearchParams(nextParams, { replace: true })
+  }
 
   // "ignore" evita atualizar o estado de uma resposta antiga: o StrictMode
   // executa o efeito duas vezes em desenvolvimento, e o usuário pode sair da
@@ -117,15 +128,35 @@ export default function CertificateList() {
     )
   } else if (certificates.length === 0) {
     content = (
-      <p className="text-sm text-muted">
-        Nenhum certificado cadastrado ainda. Use “Novo certificado” para começar.
-      </p>
+      <div className="rounded-2xl border border-line bg-surface px-5 py-10 text-center shadow-sm">
+        <p className="text-base font-semibold">Sua lista começa com o primeiro certificado.</p>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">
+          Cadastre a empresa e as datas de validade para acompanhar os prazos e as renovações por aqui.
+        </p>
+        <Link
+          to="/certificados/novo"
+          className="mt-5 inline-flex rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-soft"
+        >
+          Cadastrar certificado
+        </Link>
+      </div>
     )
   } else if (visible.length === 0) {
     content = (
-      <p className="text-sm text-muted">
-        Nenhum certificado encontrado com esses filtros.
-      </p>
+      <div className="rounded-2xl border border-line bg-surface px-5 py-9 text-center shadow-sm">
+        <p className="text-sm font-semibold text-fg">Nenhum certificado encontrado.</p>
+        <p className="mt-1 text-sm text-muted">Tente mudar a busca ou remover os filtros ativos.</p>
+        <button
+          type="button"
+          onClick={() => {
+            setSearch('')
+            setSearchParams({}, { replace: true })
+          }}
+          className="mt-4 rounded-lg border border-line px-3 py-2 text-sm font-semibold text-accent transition hover:bg-elevated"
+        >
+          Limpar busca e filtros
+        </button>
+      </div>
     )
   } else {
     content = (
@@ -188,10 +219,10 @@ export default function CertificateList() {
     <div className="mx-auto max-w-7xl">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-accent">Gestão</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-accent">Seu inventário</p>
           <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Certificados</h2>
           <p className="mt-2 text-sm text-muted">
-            {loading ? 'Carregando…' : `${visible.length} de ${certificates.length}`}
+            {loading ? 'Carregando certificados…' : `${visible.length} de ${certificates.length} certificado${certificates.length === 1 ? '' : 's'}`}
           </p>
         </div>
         <Link
@@ -212,8 +243,9 @@ export default function CertificateList() {
         />
         <select
           value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value)}
+          onChange={(event) => updateStatusFilter(event.target.value)}
           className={controlClass}
+          aria-label="Filtrar por status"
         >
           <option value="ALL">Todos os status</option>
           {FILTERABLE_STATUS.map(([key, { label }]) => (

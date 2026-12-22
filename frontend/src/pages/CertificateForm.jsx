@@ -236,6 +236,11 @@ export default function CertificateForm() {
         <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
           {isEdit ? 'Editar certificado' : 'Novo certificado'}
         </h2>
+        {!isEdit && (
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
+            Informe os dados da empresa e a validade. O status é atualizado automaticamente conforme a data de vencimento.
+          </p>
+        )}
         {isEdit && meta && (
           <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted">
             <StatusBadge status={meta.status} />
@@ -277,7 +282,7 @@ export default function CertificateForm() {
           />
         </Field>
 
-        <Field label="Emissor" htmlFor="issuer" error={errors.issuer}>
+        <Field label="Emissor" htmlFor="issuer" error={errors.issuer} hint="Ex.: autoridade ou empresa que emitiu o certificado.">
           <input
             id="issuer"
             type="text"
@@ -299,7 +304,7 @@ export default function CertificateForm() {
           </label>
         </div>
 
-        <Field label="Início da validade" htmlFor="validFrom" error={errors.validFrom}>
+        <Field label="Início da validade" htmlFor="validFrom" error={errors.validFrom} hint="Quando o período de validade começa.">
           <input
             id="validFrom"
             type="date"
@@ -309,7 +314,7 @@ export default function CertificateForm() {
           />
         </Field>
 
-        <Field label="Vencimento" htmlFor="validUntil" error={errors.validUntil}>
+        <Field label="Vencimento" htmlFor="validUntil" error={errors.validUntil} hint="O status muda para “A renovar” nos 30 dias anteriores.">
           <input
             id="validUntil"
             type="date"
