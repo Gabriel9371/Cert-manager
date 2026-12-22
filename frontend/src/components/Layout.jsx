@@ -7,10 +7,10 @@ const links = [
 ]
 
 const linkClass = ({ isActive }) =>
-  `group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+  `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
     isActive
-      ? 'bg-elevated text-fg shadow-sm'
-      : 'text-muted hover:bg-elevated/60 hover:text-fg'
+      ? 'bg-white/12 text-white shadow-sm ring-1 ring-white/10'
+      : 'text-emerald-50/75 hover:bg-white/8 hover:text-white'
   }`
 
 function Icon({ name }) {
@@ -25,15 +25,15 @@ function Icon({ name }) {
 export default function Layout() {
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="border-b border-line bg-surface px-4 py-4 md:flex md:w-64 md:shrink-0 md:flex-col md:border-b-0 md:border-r md:px-5 md:py-6">
-        <div className="mb-6 flex items-center gap-3 px-1">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-sm font-bold text-bg shadow-lg shadow-accent/15">C</div>
+      <aside className="border-b border-[#31554b] bg-[#173d35] px-4 py-4 text-white md:sticky md:top-0 md:flex md:h-screen md:w-64 md:shrink-0 md:flex-col md:border-b-0 md:border-r md:px-5 md:py-6">
+        <div className="mb-7 flex items-center gap-3 px-1">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#d7b56d] text-base font-bold text-[#173d35] shadow-lg shadow-black/10">C</div>
           <div>
-            <h1 className="text-[15px] font-semibold tracking-tight">Cert<span className="text-accent">Manager</span></h1>
-            <p className="mt-0.5 text-[11px] text-muted">Gestão de certificados</p>
+            <h1 className="text-[15px] font-semibold tracking-tight">CertManager</h1>
+            <p className="mt-0.5 text-[11px] text-emerald-50/65">Gestão de certificados</p>
           </div>
         </div>
-        <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted/70">Workspace</p>
+        <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-50/50">Menu principal</p>
         <nav className="flex gap-1 overflow-x-auto md:flex-col">
           {links.map(({ to, label, end, icon }) => (
             <NavLink key={to} to={to} end={end} className={linkClass}>
@@ -42,13 +42,13 @@ export default function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto hidden rounded-xl border border-line bg-bg/50 p-3 md:block">
-          <p className="text-xs font-medium text-fg">Controle simples.</p>
-          <p className="mt-1 text-[11px] leading-relaxed text-muted">Acompanhe seus certificados e nunca perca um vencimento.</p>
+        <div className="mt-auto hidden rounded-2xl border border-white/10 bg-white/5 p-4 md:block">
+          <p className="text-xs font-semibold text-white">Mais previsibilidade, menos urgências.</p>
+          <p className="mt-2 text-[11px] leading-relaxed text-emerald-50/65">Acompanhe prazos e renovações em um só lugar.</p>
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 md:px-10 md:py-8">
+      <main className="min-w-0 flex-1 px-4 py-6 sm:px-7 md:px-10 md:py-9">
         <Outlet />
       </main>
     </div>
