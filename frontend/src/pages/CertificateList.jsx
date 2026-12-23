@@ -135,7 +135,7 @@ export default function CertificateList() {
         </p>
         <Link
           to="/certificados/novo"
-          className="mt-5 inline-flex rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-soft"
+          className="mt-5 inline-flex rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-bg transition hover:bg-accent-soft"
         >
           Cadastrar certificado
         </Link>
