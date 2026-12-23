@@ -26,7 +26,7 @@ export default function ConfirmDialog({
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-sm rounded-2xl border border-line bg-surface p-6 shadow-2xl"
+        className="w-full max-w-sm rounded-1xl border border-line bg-surface p-6 shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <h3 className="text-base font-semibold">{title}</h3>

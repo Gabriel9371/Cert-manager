@@ -3,6 +3,7 @@ import Layout from './components/Layout'
 import CertificateDetail from './pages/CertificateDetail'
 import CertificateForm from './pages/CertificateForm'
 import CertificateList from './pages/CertificateList'
+import AuditLogs from './pages/AuditLogs'
 import Dashboard from './pages/Dashboard'
 import Users from './pages/Users'
 
@@ -19,6 +20,7 @@ export default function App() {
             em vez de reaproveitar o estado de "novo" na tela de "editar". */}
         <Route path="/certificados/:id/editar" element={<CertificateForm key="edit" />} />
         <Route path="/usuarios" element={<Users />} />
+        <Route path="/logs" element={<AuditLogs />} />
         <Route path="*" element={<Dashboard />} />
       </Route>
     </Routes>

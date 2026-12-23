@@ -68,20 +68,20 @@ export default function Dashboard() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <section className="relative mb-7 overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-[#173d35] via-[#205747] to-[#347361] px-6 py-7 text-white shadow-xl shadow-[#173d35]/10 sm:px-8 sm:py-9">
-        <div aria-hidden="true" className="absolute -right-12 -top-20 h-64 w-64 rounded-full border border-white/10" />
-        <div aria-hidden="true" className="absolute -right-1 -top-9 h-44 w-44 rounded-full border border-white/10" />
+      <section className="relative mb-7 overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-[#181825] via-[#302d45] to-[#45475a] px-6 py-7 text-fg shadow-xl shadow-accent/10 sm:px-8 sm:py-9">
+        <div aria-hidden="true" className="absolute -right-12 -top-20 h-64 w-64 rounded-full border border-fg/10" />
+        <div aria-hidden="true" className="absolute -right-1 -top-9 h-44 w-44 rounded-full border border-fg/10" />
         <div className="relative flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#e5ca8a]">Painel de acompanhamento</p>
+            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">Painel de acompanhamento</p>
             <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Certificados sob controle.</h2>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-emerald-50/80 sm:text-base">
+            <p className="mt-3 max-w-xl text-sm leading-6 text-muted sm:text-base">
               Veja o que precisa de atenção e acompanhe cada renovação em um só lugar.
             </p>
           </div>
           <Link
             to={!loading && !error && !hasUsers ? '/usuarios' : '/certificados/novo'}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#f7f3e7] px-4 py-3 text-sm font-semibold text-[#173d35] shadow-md transition hover:bg-white"
+            className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-bg shadow-md transition hover:bg-accent-soft"
           >
             {!loading && !error && !hasUsers ? 'Cadastrar primeiro usuário' : 'Novo certificado'}
             <span aria-hidden="true">→</span>
