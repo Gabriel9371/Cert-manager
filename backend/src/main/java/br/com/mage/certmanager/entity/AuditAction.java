@@ -5,5 +5,6 @@ public enum AuditAction {
     UPDATED,
     STATUS_CHANGED,
     RENEWED,
-    DELETED
+    DELETED,
+    IMPORT
 }

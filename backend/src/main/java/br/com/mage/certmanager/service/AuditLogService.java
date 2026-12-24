@@ -41,6 +41,24 @@ public class AuditLogService {
         auditLogRepository.save(log);
     }
 
+    @Transactional
+    public void recordImport(User actor, int importedCount, int ignoredCount) {
+        String description = importedCount + " certificado(s) importado(s)";
+        if (ignoredCount > 0) {
+            description += "; " + ignoredCount
+                    + " linha(s) ignorada(s) por prazo superior a 1 ano";
+        }
+
+        auditLogRepository.save(AuditLog.builder()
+                .action(AuditAction.IMPORT)
+                .occurredAt(LocalDateTime.now())
+                .certificateName("Importação de certificados")
+                .actorId(actor.getId())
+                .actorName(actor.getName())
+                .description(description)
+                .build());
+    }
+
     @Transactional(readOnly = true)
     public List<AuditLogResponseDTO> listRecent() {
         return auditLogRepository.findTop500ByOrderByOccurredAtDesc().stream()

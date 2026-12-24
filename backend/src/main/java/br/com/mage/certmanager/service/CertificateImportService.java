@@ -41,6 +41,7 @@ public class CertificateImportService {
     private final CertificateRepository certificateRepository;
     private final UserRepository userRepository;
     private final CertificateService certificateService;
+    private final AuditLogService auditLogService;
 
     public byte[] createTemplate() throws IOException {
         try (Workbook workbook = new XSSFWorkbook();
@@ -178,6 +179,7 @@ public class CertificateImportService {
             }
 
             certificates.forEach(certificateService::createCertificate);
+            auditLogService.recordImport(createdBy, certificates.size(), ignoredRows.size());
             return new CertificateImportResultDTO(certificates.size(), List.copyOf(ignoredRows), List.of());
         } catch (EncryptedDocumentException | NotOfficeXmlFileException | IOException e) {
             return fileError("Não foi possível ler a planilha. Confira se o arquivo .xlsx está íntegro.");

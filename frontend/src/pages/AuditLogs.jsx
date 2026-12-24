@@ -9,6 +9,7 @@ const ACTION_LABELS = {
   STATUS_CHANGED: 'Mudança de status',
   RENEWED: 'Renovação',
   DELETED: 'Exclusão',
+  IMPORT: 'Importação',
 }
 
 const controlClass =
@@ -165,7 +166,9 @@ export default function AuditLogs() {
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-medium">
-                        {log.certificateName ?? 'Certificado excluído'}
+                        {log.action === 'IMPORT'
+                          ? 'Lote de certificados'
+                          : log.certificateName ?? 'Certificado excluído'}
                       </p>
                       <p className="mt-0.5 font-mono text-xs text-muted">
                         {formatCnpj(log.certificateCnpj)}

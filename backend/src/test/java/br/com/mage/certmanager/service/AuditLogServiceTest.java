@@ -80,4 +80,28 @@ class AuditLogServiceTest {
         assertEquals("Sistema", captor.getValue().getActorName());
         assertNull(captor.getValue().getActorId());
     }
+
+    @Test
+    void recordImportStoresBatchActionAndActor() {
+        User actor = User.builder()
+                .id(4L)
+                .name("Pessoa Exemplo")
+                .build();
+
+        auditLogService.recordImport(actor, 3, 1);
+
+        ArgumentCaptor<AuditLog> captor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogRepository).save(captor.capture());
+        AuditLog saved = captor.getValue();
+
+        assertEquals(AuditAction.IMPORT, saved.getAction());
+        assertEquals("Importação de certificados", saved.getCertificateName());
+        assertEquals(4L, saved.getActorId());
+        assertEquals("Pessoa Exemplo", saved.getActorName());
+        assertEquals("3 certificado(s) importado(s); 1 linha(s) ignorada(s) por prazo superior a 1 ano",
+                saved.getDescription());
+        assertNotNull(saved.getOccurredAt());
+        assertNull(saved.getCertificateId());
+        assertNull(saved.getCertificateCnpj());
+    }
 }

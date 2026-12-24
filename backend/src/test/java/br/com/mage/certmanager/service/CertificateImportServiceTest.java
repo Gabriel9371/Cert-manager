@@ -37,6 +37,9 @@ class CertificateImportServiceTest {
     @Mock
     private CertificateService certificateService;
 
+    @Mock
+    private AuditLogService auditLogService;
+
     @InjectMocks
     private CertificateImportService importService;
 
@@ -80,6 +83,7 @@ class CertificateImportServiceTest {
         assertEquals("Fantasia Exemplo", imported.getTradeName());
         assertEquals("12345678000195", imported.getCnpj());
         assertEquals("11999999999", imported.getContactPhone());
+        verify(auditLogService).recordImport(any(User.class), eq(1), eq(0));
     }
 
     @Test
@@ -98,6 +102,7 @@ class CertificateImportServiceTest {
         assertEquals(java.util.List.of(2), result.ignoredRows());
         assertTrue(result.errors().isEmpty());
         verify(certificateService, times(1)).createCertificate(any());
+        verify(auditLogService).recordImport(any(User.class), eq(1), eq(1));
     }
 
     @Test
@@ -114,6 +119,7 @@ class CertificateImportServiceTest {
         assertEquals(1, result.errors().size());
         assertEquals(3, result.errors().getFirst().row());
         verifyNoInteractions(certificateService);
+        verifyNoInteractions(auditLogService);
     }
 
     private MockMultipartFile spreadsheet(boolean includeStartDate, String[][] rows) throws IOException {
