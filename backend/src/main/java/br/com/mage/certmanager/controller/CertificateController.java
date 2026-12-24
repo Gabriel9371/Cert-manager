@@ -39,8 +39,12 @@ public class CertificateController {
     }
 
     @PatchMapping("/{id}")
-    public ResponseEntity<CertificateResponseDTO> updateCertificate(@RequestBody @Valid CertificateUpdateRequestDTO uDto, @PathVariable Long id) {
-        return ResponseEntity.ok(certificateService.updateCertificate(uDto, id));
+    public ResponseEntity<CertificateResponseDTO> updateCertificate(
+            @RequestBody @Valid CertificateUpdateRequestDTO uDto,
+            @PathVariable Long id,
+            @RequestHeader(name = "X-Actor-User-Id", required = false) Long actorUserId
+    ) {
+        return ResponseEntity.ok(certificateService.updateCertificate(uDto, id, actorUserId));
     }
 
     @PatchMapping("/{id}/status")
@@ -54,8 +58,11 @@ public class CertificateController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteCertificate(@PathVariable Long id) {
-        certificateService.deleteCertificate(id);
+    public ResponseEntity<Void> deleteCertificate(
+            @PathVariable Long id,
+            @RequestHeader(name = "X-Actor-User-Id", required = false) Long actorUserId
+    ) {
+        certificateService.deleteCertificate(id, actorUserId);
 
         return ResponseEntity.noContent().build();
     }

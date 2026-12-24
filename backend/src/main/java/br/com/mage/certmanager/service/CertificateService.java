@@ -5,6 +5,7 @@ import br.com.mage.certmanager.dto.CertificateResponseDTO;
 import br.com.mage.certmanager.dto.CertificateUpdateRequestDTO;
 import br.com.mage.certmanager.dto.RenewCertificateRequestDTO;
 import br.com.mage.certmanager.dto.StatusCertificateDTO;
+import br.com.mage.certmanager.entity.AuditAction;
 import br.com.mage.certmanager.entity.Certificate;
 import br.com.mage.certmanager.entity.CertificatesStatusHistory;
 import br.com.mage.certmanager.entity.User;
@@ -38,12 +39,14 @@ public class CertificateService {
     private final CertificateRepository certificateRepository;
     private final CertificateMapper certificateMapper;
     private final CertificatesStatusHistoryRepository historyRepository;
+    private final AuditLogService auditLogService;
 
     //Temp
     private final UserRepository userRepository;
 
     // ---------- CRUD ----------
 
+    @Transactional
     public CertificateResponseDTO createCertificate(CertificateCreateRequestDTO dto) {
         User createdBy = findUser(dto.getCreatedByUserId());
 
@@ -53,6 +56,13 @@ public class CertificateService {
         certificate.setCreatedBy(createdBy);
 
         Certificate saved = certificateRepository.save(certificate);
+        auditLogService.record(
+                AuditAction.CREATED,
+                saved,
+                createdBy,
+                "Usuário não identificado",
+                "Certificado cadastrado com status " + saved.getStatus()
+        );
 
         return certificateMapper.toResponse(saved);
     }
@@ -68,8 +78,9 @@ public class CertificateService {
     }
 
     @Transactional
-    public CertificateResponseDTO updateCertificate(CertificateUpdateRequestDTO dto, Long id) {
+    public CertificateResponseDTO updateCertificate(CertificateUpdateRequestDTO dto, Long id, Long actorUserId) {
         Certificate certificate = findCertificate(id);
+        User actor = findOptionalUser(actorUserId);
 
         if (dto.getCnpj() != null) {
             certificate.setCnpj(dto.getCnpj());
@@ -100,16 +111,34 @@ public class CertificateService {
         }
 
         // Se a data mudou, o status acompanha na hora (sem esperar o cron).
-        refreshStatus(certificate, null);
+        refreshStatus(certificate, actor);
 
         certificate.setUpdatedAt(LocalDateTime.now());
         Certificate saved = certificateRepository.save(certificate);
+        auditLogService.record(
+                AuditAction.UPDATED,
+                saved,
+                actor,
+                "Usuário não identificado",
+                "Dados do certificado atualizados"
+        );
 
         return certificateMapper.toResponse(saved);
     }
 
-    public void deleteCertificate(Long id) {
-        certificateRepository.delete(findCertificate(id));
+    @Transactional
+    public void deleteCertificate(Long id, Long actorUserId) {
+        Certificate certificate = findCertificate(id);
+        User actor = findOptionalUser(actorUserId);
+        auditLogService.record(
+                AuditAction.DELETED,
+                certificate,
+                actor,
+                "Usuário não identificado",
+                "Certificado excluído"
+        );
+        historyRepository.deleteByCertificateId(id);
+        certificateRepository.delete(certificate);
     }
 
     // ---------- Status e renovação ----------
@@ -168,6 +197,13 @@ public class CertificateService {
         changeStatus(certificate, statusFor(dto.getValidUntil()), renewedBy);
 
         Certificate saved = certificateRepository.save(certificate);
+        auditLogService.record(
+                AuditAction.RENEWED,
+                saved,
+                renewedBy,
+                "Usuário não identificado",
+                "Certificado renovado até " + dto.getValidUntil()
+        );
 
         return certificateMapper.toResponse(saved);
     }
@@ -238,8 +274,19 @@ public class CertificateService {
         history.setChangedBy(changedBy);
         history.setCertificate(certificate);
         historyRepository.save(history);
+        auditLogService.record(
+                AuditAction.STATUS_CHANGED,
+                certificate,
+                changedBy,
+                "Sistema",
+                "Status alterado de " + previous + " para " + newStatus
+        );
 
         return true;
+    }
+
+    private User findOptionalUser(Long id) {
+        return id == null ? null : userRepository.findById(id).orElse(null);
     }
 
     private Certificate findCertificate(Long id) {
