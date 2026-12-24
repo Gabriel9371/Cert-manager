@@ -88,6 +88,9 @@ public class CertificateService {
         if (dto.getCompanyName() != null) {
             certificate.setCompanyName(dto.getCompanyName());
         }
+        if (dto.getTradeName() != null) {
+            certificate.setTradeName(dto.getTradeName());
+        }
         if (dto.getValidUntil() != null) {
             certificate.setValidUntil(dto.getValidUntil());
         }
@@ -103,7 +106,7 @@ public class CertificateService {
         if (dto.getIssuer() != null) {
             certificate.setIssuer(dto.getIssuer());
         }
-        if (dto.getIssuedByUs() != null) {
+        if (dto.getIssuedByUs() != null || Boolean.TRUE.equals(dto.getIssuedByUsProvided())) {
             certificate.setIssuedByUs(dto.getIssuedByUs());
         }
         if (dto.getRenewalValue() != null) {

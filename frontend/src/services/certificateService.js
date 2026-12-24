@@ -7,6 +7,16 @@ export const certificateService = {
 
   create: (payload) => api.post('/certificates', payload).then((res) => res.data),
 
+  downloadImportTemplate: () =>
+    api.get('/certificates/import/template', { responseType: 'blob' }).then((res) => res.data),
+
+  importSpreadsheet: (file, createdByUserId) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('createdByUserId', createdByUserId)
+    return api.post('/certificates/import', formData).then((res) => res.data)
+  },
+
   update: (id, payload) =>
     api.patch(`/certificates/${id}`, payload).then((res) => res.data),
 

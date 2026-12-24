@@ -22,6 +22,7 @@ public class Certificate {
     private Long id;
     private String cnpj;
     private String companyName;
+    private String tradeName;
     private LocalDate validUntil;
     private LocalDateTime updatedAt;
 

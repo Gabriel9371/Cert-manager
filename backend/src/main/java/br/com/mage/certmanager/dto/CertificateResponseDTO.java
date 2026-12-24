@@ -13,6 +13,7 @@ public class CertificateResponseDTO {
     private Long id;
     private String cnpj;
     private String companyName;
+    private String tradeName;
     private LocalDate validUntil;
     private LocalDateTime updatedAt;
     private CertificateStatus status;

@@ -8,4 +8,5 @@ import java.util.List;
 
 public interface CertificateRepository extends JpaRepository<Certificate, Long> {
     List<Certificate> findByStatus(CertificateStatus status);
+    boolean existsByCnpj(String cnpj);
 }
