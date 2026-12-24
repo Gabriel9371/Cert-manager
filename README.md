@@ -9,6 +9,7 @@ Sistema para acompanhar certificados, vencimentos e renovacoes. O projeto tem um
 - Atualizacao automatica dos status
 - Cadastro e gerenciamento de usuarios
 - Historico de mudancas de status
+- Auditoria de cadastro, edicao, renovacao, status e exclusao de certificados
 ## Status dos certificados
 - **Ativo:** certificado valido e fora da janela de renovacao
 - **A renovar:** vencimento em ate 30 dias
@@ -64,6 +65,13 @@ spring.jpa.database-platform=org.hibernate.dialect.MySQLDialect
 ```
 O Flyway cria as tabelas automaticamente na primeira execucao.
 ## Executando o projeto
+### Iniciar com um clique no Windows
+1. Inicie o servidor MariaDB/MySQL na porta 3306.
+2. Execute `Iniciar CertManager.bat`.
+
+O inicializador inicia o backend e o frontend em segundo plano, abre o sistema no navegador e evita iniciar uma segunda instancia quando os servicos ja estao ativos. O HeidiSQL e apenas um cliente; ele nao inicia o servidor do banco. Os logs tecnicos de inicializacao ficam em `%LOCALAPPDATA%\CertManager\run-logs`.
+
+### Executar manualmente
 ### 1. Inicie o backend
 ```bash
 cd backend
@@ -99,6 +107,7 @@ http://localhost:8080/swagger-ui/index.html
 | PATCH | `/certificates/{id}/status` | Inicia ou cancela uma renovacao |
 | POST | `/certificates/{id}/renew` | Registra uma renovacao |
 | DELETE | `/certificates/{id}` | Exclui um certificado |
+| GET | `/audit-logs` | Lista as 500 atividades mais recentes dos certificados |
 | GET | `/users` | Lista os usuarios |
 | POST | `/users` | Cadastra um usuario |
 | PATCH | `/users/{id}` | Atualiza um usuario |
