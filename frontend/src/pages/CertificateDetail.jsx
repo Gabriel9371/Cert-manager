@@ -224,6 +224,9 @@ export default function CertificateDetail() {
           <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
             {certificate.companyName}
           </h2>
+          {certificate.tradeName && (
+            <p className="mt-1 text-sm text-muted">{certificate.tradeName}</p>
+          )}
           <p className="mt-1 font-mono text-xs text-muted">
             {formatCnpj(certificate.cnpj)}
           </p>
@@ -257,7 +260,11 @@ export default function CertificateDetail() {
         <Card title="Emissão">
           <Item label="Emissor">{certificate.issuer}</Item>
           <Item label="Emitido por nós">
-            {certificate.issuedByUs ? 'Sim' : 'Não'}
+            {certificate.issuedByUs === null || certificate.issuedByUs === undefined
+              ? 'Não informado'
+              : certificate.issuedByUs
+                ? 'Sim'
+                : 'Não'}
           </Item>
           <Item label="Valor da renovação">
             {formatCurrency(certificate.renewalValue)}

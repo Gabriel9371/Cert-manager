@@ -6,6 +6,7 @@ import CertificateList from './pages/CertificateList'
 import AuditLogs from './pages/AuditLogs'
 import Dashboard from './pages/Dashboard'
 import Users from './pages/Users'
+import CertificateImport from './pages/CertificateImport'
 
 export default function App() {
   return (
@@ -13,6 +14,7 @@ export default function App() {
       <Route element={<Layout />}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/certificados" element={<CertificateList />} />
+        <Route path="/importacao" element={<CertificateImport />} />
         {/* O React Router dá prioridade a segmentos fixos: "novo" vence ":id". */}
         <Route path="/certificados/novo" element={<CertificateForm key="new" />} />
         <Route path="/certificados/:id" element={<CertificateDetail />} />

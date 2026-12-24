@@ -15,6 +15,8 @@ public class CertificateCreateRequestDTO {
     @NotBlank
     private String companyName;
 
+    private String tradeName;
+
     @NotNull
     private LocalDate validUntil;
 
@@ -30,7 +32,6 @@ public class CertificateCreateRequestDTO {
     @NotBlank
     private String issuer;
 
-    @NotNull
     private Boolean issuedByUs;
 
     private Double renewalValue;

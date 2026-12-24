@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 const links = [
   { to: '/', label: 'Visão geral', end: true, icon: 'grid' },
   { to: '/certificados', label: 'Certificados', icon: 'certificate' },
+  { to: '/importacao', label: 'Importação', icon: 'certificate' },
   { to: '/usuarios', label: 'Usuários', icon: 'users' },
   { to: '/logs', label: 'Logs', icon: 'logs' },
 ]

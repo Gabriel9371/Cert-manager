@@ -12,6 +12,7 @@ const STORAGE_KEY = 'certmanager:userId'
 
 const EMPTY = {
   companyName: '',
+  tradeName: '',
   cnpj: '',
   issuer: '',
   issuedByUs: false,
@@ -51,9 +52,10 @@ function saveUser(id) {
 function toFormValues(certificate) {
   return {
     companyName: certificate.companyName ?? '',
+    tradeName: certificate.tradeName ?? '',
     cnpj: maskCnpj(certificate.cnpj),
     issuer: certificate.issuer ?? '',
-    issuedByUs: Boolean(certificate.issuedByUs),
+    issuedByUs: certificate.issuedByUs ?? null,
     validFrom: certificate.validFrom ?? '',
     validUntil: certificate.validUntil ?? '',
     contactName: certificate.contactName ?? '',
@@ -70,6 +72,7 @@ function toFormValues(certificate) {
 function toPayload(values) {
   return {
     companyName: values.companyName.trim(),
+    tradeName: values.tradeName.trim(),
     cnpj: normalizeCnpj(values.cnpj),
     issuer: values.issuer.trim(),
     issuedByUs: values.issuedByUs,
@@ -182,7 +185,10 @@ export default function CertificateForm() {
       const payload = toPayload(values)
 
       if (isEdit) {
-        await certificateService.update(id, payload)
+        await certificateService.update(id, {
+          ...payload,
+          issuedByUsProvided: true,
+        })
       } else {
         await certificateService.create({
           ...payload,
@@ -270,6 +276,16 @@ export default function CertificateForm() {
           />
         </Field>
 
+        <Field label="Nome Fantasia (opcional)" htmlFor="tradeName">
+          <input
+            id="tradeName"
+            type="text"
+            value={values.tradeName}
+            onChange={(e) => setField('tradeName', e.target.value)}
+            className={inputClass(false)}
+          />
+        </Field>
+
         <Field label="CNPJ" htmlFor="cnpj" error={errors.cnpj}>
           <input
             id="cnpj"
@@ -292,17 +308,23 @@ export default function CertificateForm() {
           />
         </Field>
 
-        <div className="flex items-end pb-2">
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={values.issuedByUs}
-              onChange={(e) => setField('issuedByUs', e.target.checked)}
-              className="h-4 w-4 accent-accent"
-            />
-            Emitido por nós
-          </label>
-        </div>
+        <Field label="Emitido por nós" htmlFor="issuedByUs">
+          <select
+            id="issuedByUs"
+            value={values.issuedByUs === null ? '' : String(values.issuedByUs)}
+            onChange={(e) =>
+              setField(
+                'issuedByUs',
+                e.target.value === '' ? null : e.target.value === 'true',
+              )
+            }
+            className={inputClass(false)}
+          >
+            <option value="">Não informado</option>
+            <option value="true">Sim</option>
+            <option value="false">Não</option>
+          </select>
+        </Field>
 
         <Field label="Início da validade" htmlFor="validFrom" error={errors.validFrom} hint="Quando o período de validade começa.">
           <input

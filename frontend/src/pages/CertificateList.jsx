@@ -88,8 +88,9 @@ export default function CertificateList() {
       .filter((c) => {
         if (!term) return true
         const byName = c.companyName.toLowerCase().includes(term)
+        const byTradeName = (c.tradeName ?? '').toLowerCase().includes(term)
         const byCnpj = cnpjTerm !== '' && normalizeCnpj(c.cnpj).includes(cnpjTerm)
-        return byName || byCnpj
+        return byName || byTradeName || byCnpj
       })
       .sort(SORTERS[sortBy])
   }, [certificates, search, statusFilter, sortBy])
@@ -177,7 +178,7 @@ export default function CertificateList() {
                 <td className="px-4 py-3">
                   <div className="font-medium">{c.companyName}</div>
                   <div className="text-xs text-muted">
-                    {c.contactName} · {formatPhone(c.contactPhone)}
+                    {c.tradeName ? `${c.tradeName} · ` : ''}{c.contactName} · {formatPhone(c.contactPhone)}
                   </div>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-muted">
