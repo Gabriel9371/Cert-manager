@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import Alert from '../components/Alert'
 import Button from '../components/Button'
+import ClientMessageDialog from '../components/ClientMessageDialog'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
@@ -28,16 +29,25 @@ const SORTERS = {
 // RENEWED não é mais atribuído pelo backend, então fica fora do filtro.
 const FILTERS = ['EXPIRED', 'TO_RENEW', 'RENEWING', 'ACTIVE']
 
-function RowActions({ certificate, onDelete, className }) {
+function RowActions({ certificate, onMessage, onDelete, className }) {
   const linkClass =
     'relative rounded-md px-2 py-1.5 text-accent underline decoration-muted underline-offset-4 transition-colors hover:bg-primary hover:text-white'
 
   return (
     <div className={className}>
       {certificate.status !== 'ACTIVE' && (
-        <Link to={`/certificados/${certificate.id}`} className={linkClass}>
-          Renovar
-        </Link>
+        <>
+          <button type="button" onClick={() => onMessage(certificate)} className={linkClass}>
+            Avisar
+          </button>
+          <Link
+            to={`/certificados/${certificate.id}`}
+            state={{ renew: true }}
+            className={linkClass}
+          >
+            Renovar
+          </Link>
+        </>
       )}
       <Link to={`/certificados/${certificate.id}/editar`} className={linkClass}>
         Editar
@@ -78,6 +88,8 @@ export default function CertificateList() {
   const [sortBy, setSortBy] = useState('due-asc')
   const [limit, setLimit] = useState(PAGE_SIZE)
 
+  const { notify } = useOutletContext()
+  const [toMessage, setToMessage] = useState(null)
   const [toDelete, setToDelete] = useState(null)
   const [deleting, setDeleting] = useState(false)
   const [actionError, setActionError] = useState(null)
@@ -150,6 +162,7 @@ export default function CertificateList() {
     try {
       await certificateService.remove(toDelete.id)
       setCertificates((prev) => prev.filter((c) => c.id !== toDelete.id))
+      notify('Certificado excluído.')
     } catch {
       setActionError(`Não foi possível excluir o certificado de ${toDelete.companyName}. Tente de novo.`)
     } finally {
@@ -207,7 +220,7 @@ export default function CertificateList() {
     content = (
       <>
         <table className="w-full text-left text-base">
-          <thead className="hidden border-b-2 border-line text-sm text-muted md:table-header-group">
+          <thead className="hidden border-b-2 border-line text-sm text-muted lg:table-header-group">
             <tr>
               <th className="py-2 pl-3 pr-4 font-medium">Empresa</th>
               <th className="hidden px-4 py-2 font-medium xl:table-cell">CNPJ</th>
@@ -235,33 +248,35 @@ export default function CertificateList() {
                     </Link>
                     {c.tradeName && <div className="text-sm text-muted">{c.tradeName}</div>}
                     <div className="text-sm text-muted">
-                      {c.contactName}, {formatPhone(c.contactPhone)}
+                      {formatPhone(c.contactPhone)}
                     </div>
                     <div className="text-sm text-muted xl:hidden">{formatCnpj(c.cnpj)}</div>
                     <RowActions
                       certificate={c}
+                      onMessage={setToMessage}
                       onDelete={setToDelete}
-                      className="-ml-2 mt-1 flex md:hidden"
+                      className="-ml-2 mt-1 flex flex-wrap lg:hidden"
                     />
                   </td>
                   <td className="hidden whitespace-nowrap px-4 py-3 text-muted xl:table-cell">
                     {formatCnpj(c.cnpj)}
                   </td>
-                  <td className="py-3 pr-3 text-right md:whitespace-nowrap md:px-4 md:text-left">
+                  <td className="py-3 pr-3 text-right lg:whitespace-nowrap lg:px-4 lg:text-left">
                     <div className="tabular-nums">{formatDate(c.validUntil)}</div>
                     <div className={`text-sm ${late ? 'text-danger' : 'text-muted'}`}>
                       {deadlineLabel(c.validUntil)}
                     </div>
-                    <div className="mt-2 md:hidden">
+                    <div className="mt-2 lg:hidden">
                       <StatusBadge status={c.status} />
                     </div>
                   </td>
-                  <td className="hidden px-4 py-3 md:table-cell">
+                  <td className="hidden px-4 py-3 lg:table-cell">
                     <StatusBadge status={c.status} />
                   </td>
-                  <td className="hidden whitespace-nowrap py-2 pl-4 pr-1 md:table-cell">
+                  <td className="hidden whitespace-nowrap py-2 pl-4 pr-1 lg:table-cell">
                     <RowActions
                       certificate={c}
+                      onMessage={setToMessage}
                       onDelete={setToDelete}
                       className="flex justify-end"
                     />
@@ -352,6 +367,13 @@ export default function CertificateList() {
       {actionError && <Alert>{actionError}</Alert>}
 
       {content}
+
+      {toMessage && (
+        <ClientMessageDialog
+          certificate={toMessage}
+          onClose={() => setToMessage(null)}
+        />
+      )}
 
       {toDelete && (
         <ConfirmDialog

@@ -77,28 +77,60 @@ function Signal({ certificate }) {
   )
 }
 
-export default function SignalChart({ certificates }) {
-  const ticks = monthTicks()
+function Axis() {
+  return (
+    <div aria-hidden="true" className="relative h-7 text-sm text-muted">
+      {monthTicks().map(({ key, label, left }) =>
+        // Perto de "hoje" o nome do mês ficaria por cima do rótulo.
+        left > TODAY - 7 && left < TODAY + 7 ? null : (
+          <span key={key} className="absolute top-0" style={{ left: `${left}%` }}>
+            {label}
+          </span>
+        ),
+      )}
+      <span
+        className="absolute top-0 -translate-x-1/2 rounded-md bg-fg px-1.5 font-medium text-bg"
+        style={{ left: `${TODAY}%` }}
+      >
+        hoje
+      </span>
+    </div>
+  )
+}
 
+function TodayLine() {
+  return (
+    <span
+      className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-fg"
+      style={{ left: `${TODAY}%` }}
+    />
+  )
+}
+
+// Um certificado só, em largura total: usado na tela de detalhes.
+export function SingleSignal({ certificate }) {
   return (
     <div>
-      <div aria-hidden="true" className={`${ROW_GRID} text-sm text-muted`}>
+      <Axis />
+      <div aria-hidden="true" className="relative h-16">
+        {/* A chave refaz a animação quando a validade muda. */}
+        <Signal
+          key={`${certificate.validFrom}-${certificate.validUntil}`}
+          certificate={certificate}
+        />
+        <TodayLine />
+      </div>
+    </div>
+  )
+}
+
+export default function SignalChart({ certificates }) {
+  return (
+    <div>
+      <div className={ROW_GRID}>
         <span className="hidden md:block" />
-        <div className="relative col-span-2 h-7 md:col-span-1">
-          {ticks.map(({ key, label, left }) =>
-            // Perto de "hoje" o nome do mês ficaria por cima do rótulo.
-            left > TODAY - 7 && left < TODAY + 7 ? null : (
-              <span key={key} className="absolute top-0" style={{ left: `${left}%` }}>
-                {label}
-              </span>
-            ),
-          )}
-          <span
-            className="absolute top-0 -translate-x-1/2 rounded-md bg-fg px-1.5 font-medium text-bg"
-            style={{ left: `${TODAY}%` }}
-          >
-            hoje
-          </span>
+        <div className="col-span-2 md:col-span-1">
+          <Axis />
         </div>
       </div>
 
@@ -118,10 +150,7 @@ export default function SignalChart({ certificates }) {
                 </span>
                 <span className="relative order-last col-span-2 h-11 md:order-none md:col-span-1">
                   <Signal certificate={certificate} />
-                  <span
-                    className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-fg"
-                    style={{ left: `${TODAY}%` }}
-                  />
+                  <TodayLine />
                 </span>
                 <span
                   className={`text-right text-sm md:pr-2 md:text-left ${late ? 'font-medium text-danger' : 'text-fg'}`}

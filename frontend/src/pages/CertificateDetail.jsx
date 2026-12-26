@@ -1,76 +1,77 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom'
+import ActorNotice from '../components/ActorNotice'
+import Alert from '../components/Alert'
+import Button from '../components/Button'
+import ClientMessageDialog from '../components/ClientMessageDialog'
 import Field from '../components/Field'
+import PageHeader from '../components/PageHeader'
+import { SingleSignal } from '../components/SignalChart'
 import StatusBadge from '../components/StatusBadge'
 import { certificateService } from '../services/certificateService'
-import { userService } from '../services/userService'
-import { readSavedUser, saveUser } from '../utils/currentUser'
 import { addYearsISO, todayISO } from '../utils/dates'
 import { deadlineLabel } from '../utils/deadline'
 import { extractError } from '../utils/errors'
 import {
+  daysUntil,
   formatCnpj,
   formatCurrency,
   formatDate,
+  formatDateTime,
   formatPhone,
 } from '../utils/format'
 
-const inputClass = (hasError) =>
-  `w-full rounded-md border bg-surface px-3 py-2 text-sm text-fg focus:outline-none ${
-    hasError
-      ? 'border-danger focus:border-danger'
-      : 'border-line focus:border-accent'
-  }`
-
-const secondaryButton =
-  'rounded-lg border border-line px-4 py-2.5 text-sm transition-colors hover:bg-elevated disabled:opacity-50'
-const primaryButton =
-  'rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-bg transition-opacity hover:bg-accent-soft disabled:opacity-50'
-
-// O backend manda LocalDateTime com nanossegundos (9 dígitos). Cortamos nos
-// segundos para o Date interpretar com segurança em qualquer navegador.
-function formatDateTime(value) {
-  if (!value) return '—'
-  return new Date(value.slice(0, 19)).toLocaleString('pt-BR', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  })
+function initialRenewValues(certificate) {
+  const today = todayISO()
+  return {
+    validFrom: today,
+    validUntil: addYearsISO(today, 1),
+    renewalValue: String(certificate.renewalValue ?? ''),
+  }
 }
 
-function Card({ title, children }) {
+function validateRenewal(values) {
+  const errors = {}
+  if (!values.validFrom) errors.validFrom = 'Informe a data de início.'
+  if (!values.validUntil) errors.validUntil = 'Informe o novo vencimento.'
+  else if (values.validFrom && values.validUntil <= values.validFrom)
+    errors.validUntil = 'O vencimento deve ser depois do início.'
+  if (values.renewalValue !== '' && !(Number(values.renewalValue) >= 0))
+    errors.renewalValue = 'Informe um valor de zero para cima.'
+  return errors
+}
+
+function Group({ title, children }) {
   return (
-    <section className="rounded-xl border border-line bg-surface p-5">
-      <h3 className="mb-4 text-xs font-semibold uppercase tracking-[0.14em] text-muted">
-        {title}
-      </h3>
-      <dl className="space-y-2 text-sm">{children}</dl>
+    <section className="border-t border-line pt-4">
+      <h3 className="mb-3 text-lg font-medium">{title}</h3>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2">{children}</dl>
     </section>
   )
 }
 
 function Item({ label, children }) {
   return (
-    <div className="flex justify-between gap-4">
+    <>
       <dt className="text-muted">{label}</dt>
-      <dd className="text-right">{children}</dd>
-    </div>
+      <dd className="break-words">{children}</dd>
+    </>
   )
 }
 
 export default function CertificateDetail() {
   const { id } = useParams()
+  const { state } = useLocation()
+  const { users, currentUser, notify } = useOutletContext()
+  const openRenewal = Boolean(state?.renew)
 
   const [certificate, setCertificate] = useState(null)
-  const [users, setUsers] = useState([])
-  const [actorId, setActorId] = useState('')
-  const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
-
   const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState(null)
   const [actionError, setActionError] = useState(null)
+  const [showMessage, setShowMessage] = useState(false)
 
-  const [showRenew, setShowRenew] = useState(false)
+  // null = formulário de renovação fechado.
   const [renewValues, setRenewValues] = useState(null)
   const [renewErrors, setRenewErrors] = useState({})
 
@@ -78,48 +79,42 @@ export default function CertificateDetail() {
   useEffect(() => {
     let ignore = false
 
-    Promise.all([certificateService.getById(id), userService.list()])
-      .then(([cert, userList]) => {
+    certificateService
+      .getById(id)
+      .then((data) => {
         if (ignore) return
-        setCertificate(cert)
-        setUsers(userList)
-
-        const preferred =
-          userList.find((user) => String(user.id) === readSavedUser()) ??
-          userList[0]
-        if (preferred) setActorId(String(preferred.id))
+        setCertificate(data)
+        if (openRenewal) setRenewValues(initialRenewValues(data))
       })
       .catch((err) => {
-        if (!ignore) setLoadError(extractError(err).message)
-      })
-      .finally(() => {
-        if (!ignore) setLoading(false)
+        if (ignore) return
+        const { message, status } = extractError(err)
+        setLoadError(
+          status === 404
+            ? 'Certificado não encontrado. Ele pode ter sido excluído.'
+            : message,
+        )
       })
 
     return () => {
       ignore = true
     }
-  }, [id])
+  }, [id, openRenewal])
 
   async function changeStatus(status) {
-    if (!actorId) {
-      setActionError('Selecione quem está fazendo a ação.')
-      return
-    }
-
     setBusy(true)
     setActionError(null)
-    setNotice(null)
 
     try {
       const updated = await certificateService.updateStatus(id, {
         status,
-        changedByUserId: Number(actorId),
+        changedByUserId: currentUser.id,
       })
-      saveUser(actorId)
       setCertificate(updated)
-      setNotice(
-        status === 'RENEWING' ? 'Renovação iniciada.' : 'Renovação cancelada.',
+      notify(
+        status === 'RENEWING'
+          ? 'Certificado marcado como em renovação.'
+          : 'Renovação cancelada.',
       )
     } catch (err) {
       setActionError(extractError(err).message)
@@ -128,50 +123,26 @@ export default function CertificateDetail() {
     }
   }
 
-  function openRenew() {
-    const today = todayISO()
-    setRenewValues({
-      validFrom: today,
-      validUntil: addYearsISO(today, 1),
-      renewalValue:
-        certificate.renewalValue === null || certificate.renewalValue === undefined
-          ? ''
-          : String(certificate.renewalValue),
-    })
-    setRenewErrors({})
-    setActionError(null)
-    setShowRenew(true)
-  }
-
   function setRenewField(name, value) {
     setRenewValues((prev) => ({ ...prev, [name]: value }))
-    setRenewErrors((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev))
+    setRenewErrors((prev) => ({ ...prev, [name]: undefined }))
+  }
+
+  function closeRenewal() {
+    setRenewValues(null)
+    setRenewErrors({})
+    setActionError(null)
   }
 
   async function handleRenew(event) {
     event.preventDefault()
 
-    const found = {}
-    if (!renewValues.validFrom) found.validFrom = 'Informe a data de início.'
-    if (!renewValues.validUntil) found.validUntil = 'Informe o novo vencimento.'
-    else if (
-      renewValues.validFrom &&
-      renewValues.validUntil <= renewValues.validFrom
-    )
-      found.validUntil = 'O vencimento deve ser posterior ao início.'
-    if (
-      renewValues.renewalValue !== '' &&
-      !(Number(renewValues.renewalValue) >= 0)
-    )
-      found.renewalValue = 'Informe um valor válido (zero ou maior).'
-    if (!actorId) found.actor = 'Selecione quem está renovando.'
-
+    const found = validateRenewal(renewValues)
     setRenewErrors(found)
     if (Object.keys(found).length > 0) return
 
     setBusy(true)
     setActionError(null)
-    setNotice(null)
 
     try {
       const updated = await certificateService.renew(id, {
@@ -179,12 +150,11 @@ export default function CertificateDetail() {
         validUntil: renewValues.validUntil,
         renewalValue:
           renewValues.renewalValue === '' ? null : Number(renewValues.renewalValue),
-        renewedByUserId: Number(actorId),
+        renewedByUserId: currentUser.id,
       })
-      saveUser(actorId)
       setCertificate(updated)
-      setShowRenew(false)
-      setNotice(`Certificado renovado. Novo vencimento: ${formatDate(updated.validUntil)}.`)
+      closeRenewal()
+      notify(`Certificado renovado até ${formatDate(updated.validUntil)}.`)
     } catch (err) {
       const { message, fields } = extractError(err)
       setActionError(message)
@@ -194,232 +164,160 @@ export default function CertificateDetail() {
     }
   }
 
-  if (loading) {
-    return <p className="text-sm text-muted">Carregando…</p>
-  }
-
   if (loadError) {
     return (
-      <div className="mx-auto max-w-4xl rounded-lg border border-danger/30 bg-danger/10 p-4 text-sm">
-        <p className="text-danger">{loadError}</p>
-        <Link
-          to="/certificados"
-          className="mt-3 inline-block text-accent hover:underline"
-        >
-          Voltar para a lista
-        </Link>
+      <div className="mx-auto max-w-5xl">
+        <PageHeader title="Certificado" />
+        <Alert>{loadError}</Alert>
+        <Button to="/certificados">Voltar para a lista</Button>
       </div>
     )
   }
 
+  if (!certificate) return <p className="text-muted">Carregando certificado…</p>
+
   const isRenewing = certificate.status === 'RENEWING'
+  const late = daysUntil(certificate.validUntil) < 0
+  // Sem um nome próprio de contato, o cadastro repete o nome da empresa.
+  const contactName =
+    certificate.contactName &&
+    !certificate.companyName.startsWith(certificate.contactName)
+      ? certificate.contactName
+      : null
 
   return (
     <div className="mx-auto max-w-5xl">
-      <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <Link to="/certificados" className="text-sm text-muted hover:text-fg">
-            ← Certificados
-          </Link>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
-            {certificate.companyName}
-          </h2>
-          {certificate.tradeName && (
-            <p className="mt-1 text-sm text-muted">{certificate.tradeName}</p>
-          )}
-          <p className="mt-1 font-mono text-xs text-muted">
-            {formatCnpj(certificate.cnpj)}
-          </p>
+      <Link
+        to="/certificados"
+        className="mb-4 inline-block text-accent underline underline-offset-4 hover:text-accent-soft"
+      >
+        Voltar para certificados
+      </Link>
+
+      <PageHeader title={certificate.companyName} description={formatCnpj(certificate.cnpj)}>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => setShowMessage(true)}>Avisar cliente</Button>
+          <Button to={`/certificados/${id}/editar`}>Editar</Button>
         </div>
-        <div className="flex items-center gap-3">
+      </PageHeader>
+
+      <section aria-label="Validade" className="mb-8">
+        <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
           <StatusBadge status={certificate.status} />
-          <Link to={`/certificados/${id}/editar`} className={secondaryButton}>
-            Editar
-          </Link>
-        </div>
-      </div>
-
-      {notice && (
-        <div className="mb-4 rounded-md border border-ok/30 bg-ok/10 px-4 py-3 text-sm text-ok">
-          {notice}
-        </div>
-      )}
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card title="Validade">
-          <Item label="Início">{formatDate(certificate.validFrom)}</Item>
-          <Item label="Vencimento">{formatDate(certificate.validUntil)}</Item>
-          <Item label="Situação">{deadlineLabel(certificate.validUntil)}</Item>
-        </Card>
-
-        <Card title="Contato">
-          <Item label="Nome">{certificate.contactName}</Item>
-          <Item label="Telefone">{formatPhone(certificate.contactPhone)}</Item>
-        </Card>
-
-        <Card title="Emissão">
-          <Item label="Emissor">{certificate.issuer}</Item>
-          <Item label="Emitido por nós">
-            {certificate.issuedByUs === null || certificate.issuedByUs === undefined
-              ? 'Não informado'
-              : certificate.issuedByUs
-                ? 'Sim'
-                : 'Não'}
-          </Item>
-          <Item label="Valor da renovação">
-            {formatCurrency(certificate.renewalValue)}
-          </Item>
-        </Card>
-
-        <Card title="Registro">
-          <Item label="Cadastrado por">{certificate.createdBy?.name ?? '—'}</Item>
-          <Item label="Cadastrado em">{formatDateTime(certificate.createdAt)}</Item>
-          <Item label="Renovado por">{certificate.renewedBy?.name ?? '—'}</Item>
-          <Item label="Última alteração">{formatDateTime(certificate.updatedAt)}</Item>
-        </Card>
-      </div>
-
-      <section className="mt-5 rounded-xl border border-line bg-surface p-5">
-        <h3 className="mb-4 text-xs font-semibold uppercase tracking-[0.14em] text-muted">
-          Renovação
-        </h3>
-
-        {users.length === 0 ? (
-          <p className="text-sm text-muted">
-            Cadastre um usuário para registrar ações de renovação.
+          <p>
+            Vencimento em {formatDate(certificate.validUntil)}{' '}
+            <span className={late ? 'text-danger' : 'text-muted'}>
+              ({deadlineLabel(certificate.validUntil)})
+            </span>
           </p>
-        ) : (
-          <div className="mb-4 max-w-xs">
-            <Field label="Ação feita por" htmlFor="actor" error={renewErrors.actor}>
-              <select
-                id="actor"
-                value={actorId}
-                onChange={(event) => setActorId(event.target.value)}
-                className={inputClass(renewErrors.actor)}
-              >
-                <option value="">Selecione…</option>
-                {users.map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {user.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-        )}
+        </div>
+        <SingleSignal certificate={certificate} />
+      </section>
 
-        {actionError && (
-          <div className="mb-4 rounded-md border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
-            {actionError}
-          </div>
-        )}
+      <section className="mb-10 rounded-xl border border-line bg-surface p-5 sm:p-6">
+        <h3 className="mb-4 text-xl font-medium">Renovação</h3>
 
-        {!showRenew && (
-          <div className="flex flex-wrap gap-2">
-            {isRenewing ? (
-              <button
-                type="button"
-                onClick={() => changeStatus('ACTIVE')}
-                disabled={busy || !actorId}
-                className={secondaryButton}
-              >
-                Cancelar renovação
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => changeStatus('RENEWING')}
-                disabled={busy || !actorId}
-                className={secondaryButton}
-              >
-                Iniciar renovação
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={openRenew}
-              disabled={busy || !actorId}
-              className={primaryButton}
-            >
-              Registrar renovação
-            </button>
-          </div>
-        )}
+        <ActorNotice users={users} currentUser={currentUser} />
+        {actionError && <Alert>{actionError}</Alert>}
 
-        {!showRenew && (
-          <p className="mt-3 text-xs text-muted">
-            “Iniciar renovação” marca o certificado como em renovação e o sistema
-            não altera esse status sozinho. “Registrar renovação” grava as novas
-            datas e devolve o certificado ao cálculo automático pela data.
-          </p>
-        )}
-
-        {showRenew && renewValues && (
+        {renewValues ? (
           <form onSubmit={handleRenew} noValidate>
-            <div className="grid gap-4 md:grid-cols-3">
-              <Field
-                label="Novo início"
-                htmlFor="renewFrom"
-                error={renewErrors.validFrom}
-              >
+            <div className="grid gap-5 md:grid-cols-3">
+              <Field label="Novo início" htmlFor="renewFrom" error={renewErrors.validFrom}>
                 <input
-                  id="renewFrom"
                   type="date"
                   value={renewValues.validFrom}
                   onChange={(e) => setRenewField('validFrom', e.target.value)}
-                  className={inputClass(renewErrors.validFrom)}
                 />
               </Field>
-
-              <Field
-                label="Novo vencimento"
-                htmlFor="renewUntil"
-                error={renewErrors.validUntil}
-              >
+              <Field label="Novo vencimento" htmlFor="renewUntil" error={renewErrors.validUntil}>
                 <input
-                  id="renewUntil"
                   type="date"
                   value={renewValues.validUntil}
                   onChange={(e) => setRenewField('validUntil', e.target.value)}
-                  className={inputClass(renewErrors.validUntil)}
                 />
               </Field>
-
               <Field
-                label="Valor (opcional)"
+                label="Valor em reais (opcional)"
                 htmlFor="renewValue"
                 error={renewErrors.renewalValue}
-                hint="Em reais."
               >
                 <input
-                  id="renewValue"
                   type="number"
                   min="0"
                   step="0.01"
                   inputMode="decimal"
                   value={renewValues.renewalValue}
                   onChange={(e) => setRenewField('renewalValue', e.target.value)}
-                  className={inputClass(renewErrors.renewalValue)}
                 />
               </Field>
             </div>
-
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowRenew(false)}
-                disabled={busy}
-                className={secondaryButton}
-              >
-                Cancelar
-              </button>
-              <button type="submit" disabled={busy} className={primaryButton}>
-                {busy ? 'Salvando…' : 'Confirmar renovação'}
-              </button>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button onClick={closeRenewal} disabled={busy}>Cancelar</Button>
+              <Button type="submit" variant="primary" disabled={busy || !currentUser}>
+                {busy ? 'Salvando…' : 'Salvar renovação'}
+              </Button>
             </div>
           </form>
+        ) : (
+          <>
+            <p className="max-w-[70ch] text-muted">
+              {isRenewing
+                ? 'A renovação está em andamento. Quando o novo certificado sair, registre as datas.'
+                : 'Marque como em renovação enquanto espera o cliente. Quando o novo certificado sair, registre as datas.'}
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Button
+                variant="primary"
+                onClick={() => setRenewValues(initialRenewValues(certificate))}
+                disabled={busy || !currentUser}
+              >
+                Registrar renovação
+              </Button>
+              <Button
+                onClick={() => changeStatus(isRenewing ? 'ACTIVE' : 'RENEWING')}
+                disabled={busy || !currentUser}
+              >
+                {isRenewing ? 'Cancelar renovação' : 'Marcar como em renovação'}
+              </Button>
+            </div>
+          </>
         )}
       </section>
+
+      <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
+        <Group title="Empresa">
+          <Item label="Razão social">{certificate.companyName}</Item>
+          <Item label="Nome fantasia">{certificate.tradeName || 'Não informado'}</Item>
+          <Item label="WhatsApp">{formatPhone(certificate.contactPhone)}</Item>
+          {contactName && <Item label="Falar com">{contactName}</Item>}
+        </Group>
+
+        <Group title="Certificado">
+          <Item label="Início">{formatDate(certificate.validFrom)}</Item>
+          <Item label="Emissor">{certificate.issuer}</Item>
+          <Item label="Emitido por nós">
+            {certificate.issuedByUs == null
+              ? 'Não informado'
+              : certificate.issuedByUs ? 'Sim' : 'Não'}
+          </Item>
+          <Item label="Renovação">{formatCurrency(certificate.renewalValue)}</Item>
+        </Group>
+
+        <Group title="Registro">
+          <Item label="Cadastrado por">{certificate.createdBy?.name ?? 'Não informado'}</Item>
+          <Item label="Cadastrado em">{formatDateTime(certificate.createdAt)}</Item>
+          <Item label="Renovado por">{certificate.renewedBy?.name ?? 'Ainda não renovado'}</Item>
+          <Item label="Última alteração">{formatDateTime(certificate.updatedAt)}</Item>
+        </Group>
+      </div>
+
+      {showMessage && (
+        <ClientMessageDialog
+          certificate={certificate}
+          onClose={() => setShowMessage(false)}
+        />
+      )}
     </div>
   )
 }

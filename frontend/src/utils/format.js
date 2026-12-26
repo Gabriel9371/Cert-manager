@@ -48,3 +48,16 @@ export function maskPhone(value) {
   if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
 }
+
+// O backend manda LocalDateTime com nanossegundos (9 dígitos). Cortamos nos
+// segundos para o Date interpretar com segurança em qualquer navegador.
+export function parseLocalDateTime(value) {
+  return value ? new Date(value.slice(0, 19)) : null
+}
+
+export function formatDateTime(value) {
+  const date = parseLocalDateTime(value)
+  return date
+    ? date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+    : '—'
+}

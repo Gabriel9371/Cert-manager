@@ -25,7 +25,7 @@ export function useShortcuts({ onOpenCommands }) {
     function onKeyDown(event) {
       if (event.ctrlKey || event.metaKey || event.altKey) return
       if (event.target.closest?.('input, textarea, select')) return
-      if (document.querySelector('[role="dialog"]')) return
+      if (document.querySelector('dialog[open], [role="dialog"]')) return
 
       switch (event.key) {
         case ':':

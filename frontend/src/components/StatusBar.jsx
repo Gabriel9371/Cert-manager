@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useLocation } from 'react-router-dom'
-import { userService } from '../services/userService'
-import { saveUser, useSavedUser } from '../utils/currentUser'
+import { saveUser } from '../utils/currentUser'
 
 const isTyping = () =>
   Boolean(document.activeElement?.matches('input, textarea'))
@@ -13,27 +11,8 @@ function Key({ children }) {
 }
 
 // A linha de status do nvim, com uma função a mais: dizer quem está usando.
-export default function StatusBar({ onOpenCommands }) {
-  const { pathname } = useLocation()
-  const savedId = useSavedUser()
-  const [users, setUsers] = useState([])
+export default function StatusBar({ users, currentUser, onOpenCommands }) {
   const [typing, setTyping] = useState(false)
-
-  // Recarrega ao trocar de tela, para refletir usuários criados ou excluídos.
-  useEffect(() => {
-    let ignore = false
-    userService
-      .list()
-      .then((data) => {
-        if (!ignore) setUsers(data)
-      })
-      .catch(() => {
-        // A própria tela já avisa quando o servidor não responde.
-      })
-    return () => {
-      ignore = true
-    }
-  }, [pathname])
 
   useEffect(() => {
     const update = () => setTyping(isTyping())
@@ -46,8 +25,6 @@ export default function StatusBar({ onOpenCommands }) {
       document.removeEventListener('focusout', updateLater)
     }
   }, [])
-
-  const current = users.find((user) => String(user.id) === savedId)
 
   return (
     <footer className="fixed inset-x-0 bottom-0 z-30 flex h-11 items-stretch border-t border-line bg-shell text-sm">
@@ -72,19 +49,19 @@ export default function StatusBar({ onOpenCommands }) {
         <span><Key>n</Key> novo certificado</span>
       </p>
 
-      {users.length > 0 && (
+      {users?.length > 0 && (
         <label
           className="ml-auto flex min-w-0 items-center gap-2 px-4"
         >
-          <span className={`whitespace-nowrap ${current ? 'text-muted' : 'font-medium text-warn'}`}>
-            {current ? 'Você é' : 'Quem é você?'}
+          <span className={`whitespace-nowrap ${currentUser ? 'text-muted' : 'font-medium text-warn'}`}>
+            {currentUser ? 'Você é' : 'Quem é você?'}
           </span>
           <select
-            value={current ? savedId : ''}
+            value={currentUser?.id ?? ''}
             onChange={(event) => saveUser(event.target.value)}
             className="min-w-0 max-w-44 truncate rounded-md bg-elevated px-2 py-1 font-medium text-fg"
           >
-            {!current && <option value="" disabled>Escolha seu nome</option>}
+            {!currentUser && <option value="" disabled>Escolha seu nome</option>}
             {users.map((user) => (
               <option key={user.id} value={user.id}>
                 {user.name}

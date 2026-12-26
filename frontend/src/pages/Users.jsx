@@ -1,61 +1,255 @@
 import { useEffect, useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
+import Alert from '../components/Alert'
+import Button from '../components/Button'
 import ConfirmDialog from '../components/ConfirmDialog'
+import Dialog from '../components/Dialog'
 import Field from '../components/Field'
+import PageHeader from '../components/PageHeader'
 import { userService } from '../services/userService'
 import { extractError } from '../utils/errors'
 import { USER_ROLES } from '../utils/status'
 
 const EMPTY = { name: '', email: '', password: '', role: 'USER' }
-const inputClass = 'w-full rounded-lg border border-line bg-bg px-3 py-2.5 text-sm text-fg outline-none transition focus:border-accent'
 
-export default function Users() {
-  const [users, setUsers] = useState([])
-  const [values, setValues] = useState(EMPTY)
-  const [editing, setEditing] = useState(null)
-  const [toDelete, setToDelete] = useState(null)
-  const [loading, setLoading] = useState(true)
+// user null = cadastro novo.
+function UserDialog({ user, onSaved, onClose }) {
+  const [values, setValues] = useState(
+    user ? { name: user.name, email: user.email ?? '', password: '', role: user.role } : EMPTY,
+  )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
-  const [formError, setFormError] = useState(null)
+
+  const setField = (name) => (event) =>
+    setValues((prev) => ({ ...prev, [name]: event.target.value }))
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    setSaving(true)
+    setError(null)
+
+    try {
+      // Senha vazia na edição significa "manter a atual".
+      const payload = { ...values, password: values.password || undefined }
+      const saved = user
+        ? await userService.update(user.id, payload)
+        : await userService.create(payload)
+      onSaved(saved)
+    } catch (err) {
+      const { message, status } = extractError(err)
+      setError(
+        status >= 500
+          ? 'Não foi possível salvar. Confira se esse e-mail já está em uso.'
+          : message,
+      )
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog title={user ? 'Editar usuário' : 'Novo usuário'} busy={saving} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="mt-5">
+        {error && <Alert>{error}</Alert>}
+        <div className="space-y-4">
+          <Field label="Nome" htmlFor="userName">
+            <input
+              required
+              maxLength={100}
+              data-autofocus
+              value={values.name}
+              onChange={setField('name')}
+            />
+          </Field>
+          <Field label="E-mail" htmlFor="userEmail">
+            <input
+              required
+              type="email"
+              maxLength={100}
+              value={values.email}
+              onChange={setField('email')}
+            />
+          </Field>
+          <Field
+            label={user ? 'Nova senha (opcional)' : 'Senha'}
+            htmlFor="userPassword"
+            hint={user ? 'Deixe vazio para manter a atual.' : undefined}
+          >
+            <input
+              required={!user}
+              type="password"
+              autoComplete="new-password"
+              value={values.password}
+              onChange={setField('password')}
+            />
+          </Field>
+          <Field label="Perfil" htmlFor="userRole">
+            <select value={values.role} onChange={setField('role')}>
+              {Object.entries(USER_ROLES).map(([key, label]) => (
+                <option key={key} value={key}>{label}</option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button onClick={onClose} disabled={saving}>Cancelar</Button>
+          <Button type="submit" variant="primary" disabled={saving}>
+            {saving ? 'Salvando…' : 'Salvar usuário'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+export default function Users() {
+  const { reloadUsers, notify } = useOutletContext()
+  const [users, setUsers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  // undefined = fechado, null = novo, objeto = editando.
+  const [editing, setEditing] = useState(undefined)
+  const [toDelete, setToDelete] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const [actionError, setActionError] = useState(null)
 
   useEffect(() => {
-    userService.list()
-      .then(setUsers)
-      .catch((err) => setError(extractError(err).message))
-      .finally(() => setLoading(false))
-  }, [])
-  function startCreate() { setEditing('new'); setValues(EMPTY); setFormError(null) }
-  function startEdit(user) { setEditing(user.id); setValues({ name: user.name, email: user.email, password: '', role: user.role }); setFormError(null) }
-  function setField(name, value) { setValues((current) => ({ ...current, [name]: value })) }
-  async function submit(event) {
-    event.preventDefault(); setSaving(true); setFormError(null)
-    try {
-      const payload = { ...values, ...(values.password ? {} : { password: undefined }) }
-      const saved = editing === 'new' ? await userService.create(payload) : await userService.update(editing, payload)
-      setUsers((current) => editing === 'new' ? [...current, saved] : current.map((user) => user.id === saved.id ? saved : user))
-      setEditing(null)
-    } catch (err) { setFormError(extractError(err).message) } finally { setSaving(false) }
+    let ignore = false
+    userService
+      .list()
+      .then((data) => {
+        if (!ignore) setUsers(data)
+      })
+      .catch((err) => {
+        if (!ignore) setLoadError(extractError(err).message)
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false)
+      })
+    return () => {
+      ignore = true
+    }
+  }, [reloadKey])
+
+  function retry() {
+    setLoadError(null)
+    setLoading(true)
+    setReloadKey((key) => key + 1)
   }
-  async function remove() { try { await userService.remove(toDelete.id); setUsers((current) => current.filter((user) => user.id !== toDelete.id)); setToDelete(null) } catch (err) { setError(extractError(err).message); setToDelete(null) } }
+
+  function handleSaved(saved) {
+    setUsers((prev) =>
+      editing ? prev.map((user) => (user.id === saved.id ? saved : user)) : [...prev, saved],
+    )
+    setEditing(undefined)
+    reloadUsers()
+    notify('Usuário salvo.')
+  }
+
+  async function handleDelete() {
+    setDeleting(true)
+    setActionError(null)
+    try {
+      await userService.remove(toDelete.id)
+      setUsers((prev) => prev.filter((user) => user.id !== toDelete.id))
+      reloadUsers()
+      notify('Usuário excluído.')
+    } catch (err) {
+      const { message, status } = extractError(err)
+      setActionError(
+        status >= 500
+          ? `Não foi possível excluir ${toDelete.name}. Quem já registrou certificados precisa continuar cadastrado.`
+          : message,
+      )
+    } finally {
+      setDeleting(false)
+      setToDelete(null)
+    }
+  }
+
+  let content
+  if (loading) content = <p className="text-muted">Carregando usuários…</p>
+  else if (loadError) content = <Alert onRetry={retry}>{loadError}</Alert>
+  else if (users.length === 0)
+    content = (
+      <p className="border-t border-line py-8 text-muted">
+        Ninguém cadastrado ainda. Comece por você em “Novo usuário”.
+      </p>
+    )
+  else
+    content = (
+      <table className="w-full text-left">
+        <thead className="hidden border-b-2 border-line text-sm text-muted sm:table-header-group">
+          <tr>
+            <th className="py-2 pl-3 pr-4 font-medium">Nome</th>
+            <th className="px-4 py-2 font-medium">Perfil</th>
+            <th className="py-2 pl-4 pr-3 text-right font-medium">Ações</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {users.map((user) => (
+            <tr key={user.id} className="align-top transition-colors hover:bg-elevated">
+              <td className="py-3 pl-3 pr-4">
+                <div className="font-medium">{user.name}</div>
+                <div className="break-all text-sm text-muted">{user.email}</div>
+                <div className="text-sm text-muted sm:hidden">{USER_ROLES[user.role]}</div>
+              </td>
+              <td className="hidden px-4 py-3 sm:table-cell">
+                {USER_ROLES[user.role] ?? user.role}
+              </td>
+              <td className="whitespace-nowrap py-2 pl-4 pr-1 text-right">
+                <button
+                  type="button"
+                  onClick={() => setEditing(user)}
+                  className="rounded-md px-2 py-1.5 text-accent underline decoration-muted underline-offset-4 transition-colors hover:bg-primary hover:text-white"
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setToDelete(user)}
+                  className="rounded-md px-2 py-1.5 text-danger transition-colors hover:bg-danger hover:text-bg"
+                >
+                  Excluir
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )
 
   return (
     <div className="mx-auto max-w-5xl">
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div><p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-accent">Equipe</p><h2 className="text-2xl font-semibold tracking-tight">Usuários</h2><p className="mt-2 text-sm text-muted">Registre quem cadastra certificados e acompanha as renovações.</p></div>
-        <button type="button" onClick={startCreate} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-bg shadow-sm transition hover:bg-accent-soft">Adicionar usuário</button>
-      </div>
-      {error && <div className="mb-5 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">{error}</div>}
-      <div className="overflow-hidden rounded-xl border border-line bg-surface">
-        {loading ? <p className="p-5 text-sm text-muted">Carregando usuários…</p> : users.length === 0 ? (
-          <div className="px-5 py-10 text-center">
-            <p className="text-base font-semibold">Cadastre a primeira pessoa da equipe.</p>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">O nome será usado para identificar quem cadastrou um certificado ou registrou uma renovação.</p>
-            <button type="button" onClick={startCreate} className="mt-5 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-bg transition hover:bg-accent-soft">Cadastrar primeiro usuário</button>
-          </div>
-        ) : <div className="divide-y divide-line">{users.map((user) => <div key={user.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4"><div className="flex min-w-0 items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-elevated text-sm font-semibold text-accent">{user.name?.charAt(0).toUpperCase()}</div><div className="min-w-0"><p className="truncate text-sm font-medium">{user.name}</p><p className="truncate text-xs text-muted">{user.email}</p></div></div><div className="flex items-center gap-3"><span className="rounded-full border border-line px-2.5 py-1 text-xs text-muted">{USER_ROLES[user.role] ?? user.role}</span><button type="button" onClick={() => startEdit(user)} className="text-sm text-accent hover:text-accent-soft">Editar</button><button type="button" onClick={() => setToDelete(user)} className="text-sm text-danger hover:underline">Excluir</button></div></div>)}</div>}
-      </div>
-      {editing && <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4" onClick={() => !saving && setEditing(null)}><form onSubmit={submit} onClick={(event) => event.stopPropagation()} className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-2xl"><h3 className="text-lg font-semibold">{editing === 'new' ? 'Adicionar usuário' : 'Editar usuário'}</h3><p className="mt-1 text-sm text-muted">Os dados serão usados para identificar ações no sistema.</p>{formError && <div className="mt-4 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{formError}</div>}<div className="mt-5 space-y-4"><Field label="Nome" htmlFor="userName"><input id="userName" required value={values.name} onChange={(event) => setField('name', event.target.value)} className={inputClass} /></Field><Field label="E-mail" htmlFor="userEmail"><input id="userEmail" required type="email" value={values.email} onChange={(event) => setField('email', event.target.value)} className={inputClass} /></Field><Field label={editing === 'new' ? 'Senha' : 'Nova senha (opcional)'} htmlFor="userPassword"><input id="userPassword" required={editing === 'new'} type="password" value={values.password} onChange={(event) => setField('password', event.target.value)} className={inputClass} /></Field><Field label="Perfil" htmlFor="userRole"><select id="userRole" value={values.role} onChange={(event) => setField('role', event.target.value)} className={inputClass}>{Object.entries(USER_ROLES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field></div><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={() => setEditing(null)} className="rounded-lg border border-line px-4 py-2 text-sm hover:bg-elevated">Cancelar</button><button type="submit" disabled={saving} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-bg disabled:opacity-50">{saving ? 'Salvando…' : 'Salvar usuário'}</button></div></form></div>}
-      {toDelete && <ConfirmDialog title="Excluir usuário" message={`Excluir ${toDelete.name}? Essa ação não pode ser desfeita.`} confirmLabel="Excluir" busyLabel="Excluindo…" onConfirm={remove} onCancel={() => setToDelete(null)} />}
+      <PageHeader
+        title="Usuários"
+        description="Quem cadastra certificados e registra renovações."
+      >
+        <Button variant="primary" onClick={() => setEditing(null)}>Novo usuário</Button>
+      </PageHeader>
+
+      {actionError && <Alert>{actionError}</Alert>}
+      {content}
+
+      {editing !== undefined && (
+        <UserDialog
+          user={editing}
+          onSaved={handleSaved}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
+      {toDelete && (
+        <ConfirmDialog
+          title="Excluir usuário"
+          message={`Excluir ${toDelete.name}? Essa ação não pode ser desfeita.`}
+          confirmLabel="Excluir"
+          busyLabel="Excluindo…"
+          busy={deleting}
+          onConfirm={handleDelete}
+          onCancel={() => setToDelete(null)}
+        />
+      )}
     </div>
   )
 }
