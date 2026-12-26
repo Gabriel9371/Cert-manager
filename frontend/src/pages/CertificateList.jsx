@@ -1,15 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import Alert from '../components/Alert'
+import Button from '../components/Button'
 import ConfirmDialog from '../components/ConfirmDialog'
+import Icon from '../components/Icon'
+import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
 import { certificateService } from '../services/certificateService'
 import { normalizeCnpj } from '../utils/cnpj'
 import { deadlineLabel } from '../utils/deadline'
-import { formatCnpj, formatDate, formatPhone } from '../utils/format'
+import { daysUntil, formatCnpj, formatDate, formatPhone } from '../utils/format'
 import { CERTIFICATE_STATUS } from '../utils/status'
 
+const PAGE_SIZE = 50
+
 const controlClass =
-  'rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-fg placeholder:text-muted transition focus:border-accent focus:outline-none'
+  'min-h-11 rounded-lg border border-line bg-surface px-3 text-base text-fg placeholder:text-muted transition-colors hover:border-accent'
 
 // Datas no formato ISO (2026-10-18) ordenam corretamente como texto,
 // então localeCompare resolve sem precisar converter para Date.
@@ -20,11 +26,46 @@ const SORTERS = {
 }
 
 // RENEWED não é mais atribuído pelo backend, então fica fora do filtro.
-const FILTERABLE_STATUS = Object.entries(CERTIFICATE_STATUS).filter(
-  ([key]) => key !== 'RENEWED',
-)
+const FILTERS = ['EXPIRED', 'TO_RENEW', 'RENEWING', 'ACTIVE']
+
+function RowActions({ certificate, onDelete, className }) {
+  const linkClass =
+    'relative rounded-md px-2 py-1.5 text-accent underline decoration-muted underline-offset-4 transition-colors hover:bg-primary hover:text-white'
+
+  return (
+    <div className={className}>
+      {certificate.status !== 'ACTIVE' && (
+        <Link to={`/certificados/${certificate.id}`} className={linkClass}>
+          Renovar
+        </Link>
+      )}
+      <Link to={`/certificados/${certificate.id}/editar`} className={linkClass}>
+        Editar
+      </Link>
+      <button
+        type="button"
+        onClick={() => onDelete(certificate)}
+        className="rounded-md px-2 py-1.5 text-danger transition-colors hover:bg-danger hover:text-bg"
+      >
+        Excluir
+      </button>
+    </div>
+  )
+}
+
+function EmptyState({ title, description, children }) {
+  return (
+    <div className="flex flex-col items-center rounded-xl border border-line px-5 py-12 text-center">
+      <h3 className="text-xl font-medium">{title}</h3>
+      <p className="mt-2 max-w-md text-muted">{description}</p>
+      <div className="mt-6 flex flex-wrap justify-center gap-2">{children}</div>
+    </div>
+  )
+}
 
 export default function CertificateList() {
+  const navigate = useNavigate()
+  const { state } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const [certificates, setCertificates] = useState([])
   const [loading, setLoading] = useState(true)
@@ -33,10 +74,9 @@ export default function CertificateList() {
 
   const [search, setSearch] = useState('')
   const requestedStatus = searchParams.get('status')
-  const statusFilter = FILTERABLE_STATUS.some(([key]) => key === requestedStatus)
-    ? requestedStatus
-    : 'ALL'
+  const statusFilter = FILTERS.includes(requestedStatus) ? requestedStatus : 'ALL'
   const [sortBy, setSortBy] = useState('due-asc')
+  const [limit, setLimit] = useState(PAGE_SIZE)
 
   const [toDelete, setToDelete] = useState(null)
   const [deleting, setDeleting] = useState(false)
@@ -47,6 +87,7 @@ export default function CertificateList() {
     if (status === 'ALL') nextParams.delete('status')
     else nextParams.set('status', status)
     setSearchParams(nextParams, { replace: true })
+    setLimit(PAGE_SIZE)
   }
 
   // "ignore" evita atualizar o estado de uma resposta antiga: o StrictMode
@@ -61,7 +102,8 @@ export default function CertificateList() {
         if (!ignore) setCertificates(data)
       })
       .catch(() => {
-        if (!ignore) setError('Não foi possível carregar os certificados.')
+        if (!ignore)
+          setError('Não foi possível carregar os certificados. Verifique se o servidor está ligado.')
       })
       .finally(() => {
         if (!ignore) setLoading(false)
@@ -77,6 +119,12 @@ export default function CertificateList() {
     setLoading(true)
     setReloadKey((key) => key + 1)
   }
+
+  const counts = useMemo(() => {
+    const result = { ALL: certificates.length }
+    for (const { status } of certificates) result[status] = (result[status] ?? 0) + 1
+    return result
+  }, [certificates])
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase()
@@ -103,174 +151,205 @@ export default function CertificateList() {
       await certificateService.remove(toDelete.id)
       setCertificates((prev) => prev.filter((c) => c.id !== toDelete.id))
     } catch {
-      setActionError('Não foi possível excluir o certificado.')
+      setActionError(`Não foi possível excluir o certificado de ${toDelete.companyName}. Tente de novo.`)
     } finally {
       setDeleting(false)
       setToDelete(null)
     }
   }
 
+  // Clicar em qualquer ponto da linha abre os detalhes, menos nos botões e
+  // quando a pessoa está selecionando texto para copiar.
+  function openFromRow(event, id) {
+    if (event.target.closest('a, button')) return
+    if (window.getSelection()?.toString()) return
+    navigate(`/certificados/${id}`)
+  }
+
+  function handleSearchKeys(event) {
+    if (event.key === 'Escape') event.currentTarget.blur()
+    else if (event.key === 'Enter') document.querySelector('[data-row]')?.focus()
+  }
+
   let content
 
   if (loading) {
-    content = <p className="text-sm text-muted">Carregando certificados…</p>
+    content = <p className="text-muted">Carregando certificados…</p>
   } else if (error) {
-    content = (
-      <div className="rounded-lg border border-danger/30 bg-danger/10 p-4 text-sm">
-        <p className="text-danger">{error}</p>
-        <button
-          type="button"
-          onClick={retry}
-          className="mt-3 rounded-md border border-line px-3 py-1.5 text-fg transition-colors hover:bg-elevated"
-        >
-          Tentar de novo
-        </button>
-      </div>
-    )
+    content = <Alert onRetry={retry}>{error}</Alert>
   } else if (certificates.length === 0) {
     content = (
-      <div className="rounded-2xl border border-line bg-surface px-5 py-10 text-center shadow-sm">
-        <p className="text-base font-semibold">Sua lista começa com o primeiro certificado.</p>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">
-          Cadastre a empresa e as datas de validade para acompanhar os prazos e as renovações por aqui.
-        </p>
-        <Link
-          to="/certificados/novo"
-          className="mt-5 inline-flex rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-bg transition hover:bg-accent-soft"
-        >
-          Cadastrar certificado
-        </Link>
-      </div>
+      <EmptyState
+        title="Nenhum certificado cadastrado"
+        description="Cadastre o primeiro ou traga todos de uma planilha para acompanhar os prazos."
+      >
+        <Button to="/certificados/novo" variant="primary">Novo certificado</Button>
+        <Button to="/importacao">Importar planilha</Button>
+      </EmptyState>
     )
   } else if (visible.length === 0) {
     content = (
-      <div className="rounded-2xl border border-line bg-surface px-5 py-9 text-center shadow-sm">
-        <p className="text-sm font-semibold text-fg">Nenhum certificado encontrado.</p>
-        <p className="mt-1 text-sm text-muted">Tente mudar a busca ou remover os filtros ativos.</p>
-        <button
-          type="button"
+      <EmptyState
+        title="Nenhum certificado encontrado"
+        description="Mude a busca ou limpe os filtros para ver os outros."
+      >
+        <Button
           onClick={() => {
             setSearch('')
-            setSearchParams({}, { replace: true })
+            updateStatusFilter('ALL')
           }}
-          className="mt-4 rounded-lg border border-line px-3 py-2 text-sm font-semibold text-accent transition hover:bg-elevated"
         >
           Limpar busca e filtros
-        </button>
-      </div>
+        </Button>
+      </EmptyState>
     )
   } else {
     content = (
-      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-elevated/50 text-xs uppercase tracking-wide text-muted">
+      <>
+        <table className="w-full text-left text-base">
+          <thead className="hidden border-b-2 border-line text-sm text-muted md:table-header-group">
             <tr>
-              <th className="px-4 py-3 font-medium">Empresa</th>
-              <th className="px-4 py-3 font-medium">CNPJ</th>
-              <th className="px-4 py-3 font-medium">Vencimento</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 text-right font-medium">Ações</th>
+              <th className="py-2 pl-3 pr-4 font-medium">Empresa</th>
+              <th className="hidden px-4 py-2 font-medium xl:table-cell">CNPJ</th>
+              <th className="px-4 py-2 font-medium">Vencimento</th>
+              <th className="px-4 py-2 font-medium">Status</th>
+              <th className="py-2 pl-4 pr-3 text-right font-medium">Ações</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {visible.map((c) => (
-              <tr key={c.id} className="transition-colors hover:bg-elevated/40">
-                <td className="px-4 py-3">
-                  <div className="font-medium">{c.companyName}</div>
-                  <div className="text-xs text-muted">
-                    {c.tradeName ? `${c.tradeName} · ` : ''}{c.contactName} · {formatPhone(c.contactPhone)}
-                  </div>
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-muted">
-                  {formatCnpj(c.cnpj)}
-                </td>
-                <td className="whitespace-nowrap px-4 py-3">
-                  <div>{formatDate(c.validUntil)}</div>
-                  <div className="text-xs text-muted">
-                    {deadlineLabel(c.validUntil)}
-                  </div>
-                </td>
-                <td className="px-4 py-3">
-                  <StatusBadge status={c.status} />
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right">
-                  <Link
-                    to={`/certificados/${c.id}/editar`}
-                    className="rounded-md px-2 py-1 text-accent transition-colors hover:bg-elevated"
-                  >
-                    Editar
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => setToDelete(c)}
-                    className="rounded-md px-2 py-1 text-danger transition-colors hover:bg-elevated"
-                  >
-                    Excluir
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {visible.slice(0, limit).map((c) => {
+              const late = daysUntil(c.validUntil) < 0
+              return (
+                <tr
+                  key={c.id}
+                  onClick={(event) => openFromRow(event, c.id)}
+                  className="cursor-pointer align-top transition-colors hover:bg-elevated has-[[data-row]:focus-visible]:bg-elevated"
+                >
+                  <td className="py-3 pl-3 pr-4">
+                    <Link
+                      to={`/certificados/${c.id}`}
+                      data-row
+                      className="font-medium underline-offset-4 hover:underline"
+                    >
+                      {c.companyName}
+                    </Link>
+                    {c.tradeName && <div className="text-sm text-muted">{c.tradeName}</div>}
+                    <div className="text-sm text-muted">
+                      {c.contactName}, {formatPhone(c.contactPhone)}
+                    </div>
+                    <div className="text-sm text-muted xl:hidden">{formatCnpj(c.cnpj)}</div>
+                    <RowActions
+                      certificate={c}
+                      onDelete={setToDelete}
+                      className="-ml-2 mt-1 flex md:hidden"
+                    />
+                  </td>
+                  <td className="hidden whitespace-nowrap px-4 py-3 text-muted xl:table-cell">
+                    {formatCnpj(c.cnpj)}
+                  </td>
+                  <td className="py-3 pr-3 text-right md:whitespace-nowrap md:px-4 md:text-left">
+                    <div className="tabular-nums">{formatDate(c.validUntil)}</div>
+                    <div className={`text-sm ${late ? 'text-danger' : 'text-muted'}`}>
+                      {deadlineLabel(c.validUntil)}
+                    </div>
+                    <div className="mt-2 md:hidden">
+                      <StatusBadge status={c.status} />
+                    </div>
+                  </td>
+                  <td className="hidden px-4 py-3 md:table-cell">
+                    <StatusBadge status={c.status} />
+                  </td>
+                  <td className="hidden whitespace-nowrap py-2 pl-4 pr-1 md:table-cell">
+                    <RowActions
+                      certificate={c}
+                      onDelete={setToDelete}
+                      className="flex justify-end"
+                    />
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
-      </div>
+
+        {visible.length > limit && (
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-4">
+            <p className="text-muted">
+              Mostrando {limit} de {visible.length}
+            </p>
+            <Button onClick={() => setLimit((current) => current + PAGE_SIZE)}>
+              Mostrar mais
+            </Button>
+          </div>
+        )}
+      </>
     )
   }
 
   return (
     <div className="mx-auto max-w-7xl">
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-accent">Seu inventário</p>
-          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Certificados</h2>
-          <p className="mt-2 text-sm text-muted">
-            {loading ? 'Carregando certificados…' : `${visible.length} de ${certificates.length} certificado${certificates.length === 1 ? '' : 's'}`}
-          </p>
-        </div>
-        <Link
-          to="/certificados/novo"
-          className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-bg shadow-lg shadow-accent/10 transition hover:bg-accent-soft"
-        >
-          Novo certificado
-        </Link>
-      </div>
+      <PageHeader title="Certificados">
+        <Button to="/certificados/novo" variant="primary">Novo certificado</Button>
+      </PageHeader>
 
-      <div className="mb-5 flex flex-col gap-2 sm:flex-row">
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Buscar por empresa ou CNPJ"
-          className={`${controlClass} min-w-56 flex-1`}
-        />
-        <select
-          value={statusFilter}
-          onChange={(event) => updateStatusFilter(event.target.value)}
-          className={controlClass}
-          aria-label="Filtrar por status"
-        >
-          <option value="ALL">Todos os status</option>
-          {FILTERABLE_STATUS.map(([key, { label }]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <select
-          value={sortBy}
-          onChange={(event) => setSortBy(event.target.value)}
-          className={controlClass}
-        >
-          <option value="due-asc">Vencimento: mais próximos</option>
-          <option value="due-desc">Vencimento: mais distantes</option>
-          <option value="name">Empresa (A–Z)</option>
-        </select>
-      </div>
+      {certificates.length > 0 && (
+        <div className="mb-6 space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <input
+              type="search"
+              autoFocus={Boolean(state?.focusSearch)}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value)
+                setLimit(PAGE_SIZE)
+              }}
+              onKeyDown={handleSearchKeys}
+              placeholder="Buscar por empresa ou CNPJ"
+              aria-label="Buscar por empresa ou CNPJ"
+              className={`${controlClass} min-w-0 flex-1`}
+            />
+            <select
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value)}
+              aria-label="Ordenar"
+              className={controlClass}
+            >
+              <option value="due-asc">Vence primeiro</option>
+              <option value="due-desc">Vence por último</option>
+              <option value="name">Empresa (A–Z)</option>
+            </select>
+          </div>
 
-      {actionError && (
-        <div className="mb-4 rounded-md border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
-          {actionError}
+          <div role="group" aria-label="Filtrar por status" className="flex flex-wrap gap-2">
+            {['ALL', ...FILTERS].map((status) => {
+              const selected = statusFilter === status
+              const config = CERTIFICATE_STATUS[status]
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => updateStatusFilter(status)}
+                  className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 transition-colors ${
+                    selected
+                      ? 'border-primary bg-primary font-medium text-white'
+                      : 'border-line text-fg hover:bg-elevated'
+                  }`}
+                >
+                  {config && <Icon
+                      name={status}
+                      className={`h-4 w-4 ${selected ? '' : config.text}`}
+                    />}
+                  {config?.label ?? 'Todos'}
+                  <span className="tabular-nums">{counts[status] ?? 0}</span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
+
+      {actionError && <Alert>{actionError}</Alert>}
 
       {content}
 
