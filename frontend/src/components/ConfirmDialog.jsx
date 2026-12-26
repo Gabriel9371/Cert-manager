@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import Button from './Button'
 
 export default function ConfirmDialog({
   title,
@@ -20,35 +21,29 @@ export default function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
       onClick={() => !busy && onCancel()}
     >
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-sm rounded-1xl border border-line bg-surface p-6 shadow-2xl"
+        aria-labelledby="confirm-title"
+        className="w-full max-w-md rounded-2xl border border-line bg-surface p-6"
         onClick={(event) => event.stopPropagation()}
       >
-        <h3 className="text-base font-semibold">{title}</h3>
-        <p className="mt-2 text-sm text-muted">{message}</p>
+        <h3 id="confirm-title" className="text-2xl font-bold leading-tight">
+          {title}
+        </h3>
+        <p className="mt-4 text-base text-muted">{message}</p>
 
         <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={busy}
-            className="rounded-lg border border-line px-3.5 py-2 text-sm text-fg transition-colors hover:bg-elevated disabled:opacity-50"
-          >
+          {/* O foco começa em Cancelar: um Enter distraído não apaga nada. */}
+          <Button onClick={onCancel} disabled={busy} autoFocus>
             Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={busy}
-            className="rounded-lg bg-danger px-3.5 py-2 text-sm font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
-          >
+          </Button>
+          <Button variant="danger" onClick={onConfirm} disabled={busy}>
             {busy ? busyLabel : confirmLabel}
-          </button>
+          </Button>
         </div>
       </div>
     </div>
